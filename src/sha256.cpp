@@ -4,9 +4,11 @@
 #include <array>
 #include <fstream>
 #include <iomanip>
+#include <istream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace HashLibrary {
 
@@ -64,6 +66,22 @@ Sha256::Sha256() {
   reset();
 }
 
+Sha256::Sha256(std::istream& in, std::size_t chunkSize) {
+  reset();
+  update(in, chunkSize);
+}
+
+Sha256::Sha256(const std::string& filename, std::size_t chunkSize) {
+  reset();
+
+  std::ifstream in(filename, std::ios::binary);
+  if (!in) {
+    throw std::runtime_error("Sha256: failed to open file: " + filename);
+  }
+
+  update(in, chunkSize);
+}
+
 void Sha256::reset() {
   totalLen_ = 0;
   bufferLen_ = 0;
@@ -111,6 +129,30 @@ void Sha256::update(const std::uint8_t* data, std::size_t len) {
   if (rem > 0) {
     std::copy(data + idx, data + len, buffer_.begin());
     bufferLen_ = rem;
+  }
+}
+
+void Sha256::update(std::istream& in, std::size_t chunkSize) {
+  if (chunkSize == 0) {
+    throw std::invalid_argument("Sha256::update(stream): chunkSize must be > 0");
+  }
+
+  std::vector<std::uint8_t> buf(chunkSize);
+
+  while (true) {
+    in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+    const std::streamsize got = in.gcount();
+
+    if (got > 0) {
+      update(buf.data(), static_cast<std::size_t>(got));
+    }
+
+    if (!in) {
+      if (in.eof()) {
+        break;
+      }
+      throw std::runtime_error("Sha256::update(stream): error while reading stream");
+    }
   }
 }
 
@@ -163,23 +205,9 @@ std::string Sha256::sumHex(const std::uint8_t* data, std::size_t len) {
   return sha.hexdigest();
 }
 
-std::string Sha256::fileHex(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error("Failed to open file for hashing: " + path);
-
+std::string Sha256::streamHex(std::istream& in, std::size_t chunkSize) {
   Sha256 sha;
-  std::array<std::uint8_t, 1u << 20> buf{};
-  while (true) {
-    in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
-    const std::streamsize got = in.gcount();
-    if (got > 0) {
-      sha.update(buf.data(), static_cast<std::size_t>(got));
-    }
-    if (!in) {
-      if (in.eof()) break;
-      throw std::runtime_error("Error while reading file for hashing: " + path);
-    }
-  }
+  sha.update(in, chunkSize);
   return sha.hexdigest();
 }
 
@@ -228,4 +256,3 @@ void Sha256::transform(const std::uint8_t* block) {
 }
 
 } // namespace HashLibrary
-

@@ -1,13 +1,14 @@
 #include <HashLibrary/sha256.hpp>
 
 #include <iostream>
+#include <sstream>
 
 int main() {
-  const std::string msg = "abc";
+  std::istringstream in("abc");
+
   HashLibrary::Sha256 sha;
-  sha.update(msg);
+  sha.update(in);
 
   std::cout << sha.hexdigest() << "\n";
   return 0;
 }
-
